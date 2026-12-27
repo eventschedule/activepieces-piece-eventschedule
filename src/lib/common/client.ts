@@ -66,6 +66,14 @@ function readable(error: unknown): Error {
   return new EventScheduleError([said, ADVICE[status]].filter(Boolean).join(' '), status);
 }
 
+let verifiedTls: Promise<unknown> | undefined;
+
+/** Activepieces' client accepts any certificate, which is not enough for a request with a key. */
+function verified(): Promise<unknown> {
+  verifiedTls ??= import('undici').then(({ Agent }) => new Agent({ connect: { rejectUnauthorized: true } }));
+  return verifiedTls;
+}
+
 export async function apiRequest(
   auth: AuthProps,
   method: HttpMethod,
@@ -75,15 +83,18 @@ export async function apiRequest(
   const url = apiUrl(auth.base_url) + path;
   let answer: unknown;
   try {
-    const response = await httpClient.sendRequest({
-      method,
-      url,
-      queryParams: query,
-      body,
-      headers: { 'X-API-Key': auth.api_key.trim(), Accept: 'application/json' },
-      // The key goes to the address in the connection and nowhere else.
-      followRedirects: false,
-    });
+    const response = await httpClient.sendRequest(
+      {
+        method,
+        url,
+        queryParams: query,
+        body,
+        headers: { 'X-API-Key': auth.api_key.trim(), Accept: 'application/json' },
+        // The key goes to the address in the connection and nowhere else.
+        followRedirects: false,
+      },
+      { dispatcher: await verified() }
+    );
     answer = response.body;
   } catch (error) {
     throw readable(error);

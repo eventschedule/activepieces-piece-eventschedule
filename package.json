@@ -20,7 +20,8 @@
   },
   "dependencies": {
     "@activepieces/pieces-common": "workspace:*",
-    "@activepieces/pieces-framework": "workspace:*"
+    "@activepieces/pieces-framework": "workspace:*",
+    "undici": "7.30.1"
   },
   "devDependencies": {
     "tslib": "2.6.2",

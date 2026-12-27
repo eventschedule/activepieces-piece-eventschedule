@@ -35,8 +35,8 @@ async function until(what, check, seconds = 90) {
   assert.fail(`Waited ${seconds} seconds for ${what}`);
 }
 
-const schedule = await api('POST', '/schedules', { name: 'Blue Note', type: 'talent', timezone: 'America/New_York' });
-const venue = await api('POST', '/schedules', { name: 'The Cellar', type: 'venue', address1: '1 Main St', timezone: 'America/New_York' });
+const schedule = await api('POST', '/schedules', { name: 'Blue Note', type: 'talent', email: 'owner@example.com', timezone: 'America/New_York' });
+const venue = await api('POST', '/schedules', { name: 'The Cellar', type: 'venue', email: 'owner@example.com', address1: '1 Main St', timezone: 'America/New_York' });
 await api('POST', `/schedules/${schedule.subdomain}/groups`, { name: 'Late Shows' });
 const year = new Date().getUTCFullYear() + 1;
 
