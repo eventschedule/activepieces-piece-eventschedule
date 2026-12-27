@@ -153,15 +153,16 @@ const event = await act('create_event', {
   payment_method: 'cash', ticket_currency_code: 'USD', tickets: [{ type: 'General', price: 20, quantity: 50, description: '' }, { type: 'Front Row', price: 35.5, quantity: 10 }],
 });
 assert.equal(event.starts_at, `${year}-07-16 23:30:00`);
+const ticketId = (wanted) => event.tickets.find(({ type }) => type === wanted).id;
 
 const sale = await step('a flow sells tickets and reads the sale back', async () => {
   const fields = await options('create_sale', 'tickets', { event: event.id });
-  assert.deepEqual(Object.values(fields.options).map(({ displayName }) => displayName), ['General', 'Front Row']);
+  assert.deepEqual(Object.values(fields.options).map(({ displayName }) => displayName).sort(), ['Front Row', 'General']);
 
   const flowId = await publish('Sell', node('PIECE_TRIGGER', 'trigger', {
     pieceName: '@activepieces/piece-webhook', pieceVersion: webhookPiece.version, triggerName: 'catch_webhook', input: { authType: 'none' },
   }, action('step_1', 'create_sale', {
-    event: event.id, name: '{{trigger.body.name}}', email: '{{trigger.body.email}}', tickets: { [event.tickets[0].id]: 2, [event.tickets[1].id]: 1 },
+    event: event.id, name: '{{trigger.body.name}}', email: '{{trigger.body.email}}', tickets: { [ticketId('General')]: 2, [ticketId('Front Row')]: 1 },
   }, action('step_2', 'mark_sale_paid', { sale_id: '{{step_1.id}}' },
     action('step_3', 'find_sales', { email: '{{trigger.body.email}}', status: 'paid', limit: 5 })))));
   await call(AP_URL, {}, 'POST', `/api/v1/webhooks/${flowId}`, { name: 'Nathan Smith', email: 'nathan@example.com' });

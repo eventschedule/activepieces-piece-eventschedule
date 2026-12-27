@@ -1,4 +1,4 @@
-import { HttpMethod } from '@activepieces/pieces-common';
+import { HttpMethod, QueryParams } from '@activepieces/pieces-common';
 import { DropdownState, Property } from '@activepieces/pieces-framework';
 import { eventscheduleAuth } from './auth';
 import { apiRequest, apiRows, AuthProps, inPath, Row } from './client';
@@ -19,7 +19,7 @@ async function options<T>(
   }
 }
 
-const search = (searchValue: string | undefined) => (searchValue ? { name: searchValue } : {});
+const search = (searchValue: string | undefined): QueryParams => (searchValue ? { name: searchValue } : {});
 const scheduleOption = (schedule: Row) => ({
   label: String(schedule['name'] || schedule['subdomain']),
   value: String(schedule['subdomain']),
