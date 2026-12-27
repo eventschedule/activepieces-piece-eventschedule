@@ -162,9 +162,9 @@ const sale = await step('a flow sells tickets and reads the sale back', async ()
   const flowId = await publish('Sell', node('PIECE_TRIGGER', 'trigger', {
     pieceName: '@activepieces/piece-webhook', pieceVersion: webhookPiece.version, triggerName: 'catch_webhook', input: { authType: 'none' },
   }, action('step_1', 'create_sale', {
-    event: event.id, name: '{{trigger.body.name}}', email: '{{trigger.body.email}}', tickets: { [ticketId('General')]: 2, [ticketId('Front Row')]: 1 },
-  }, action('step_2', 'mark_sale_paid', { sale_id: '{{step_1.id}}' },
-    action('step_3', 'find_sales', { email: '{{trigger.body.email}}', status: 'paid', limit: 5 })))));
+    event: event.id, name: '{{trigger.output.body.name}}', email: '{{trigger.output.body.email}}', tickets: { [ticketId('General')]: 2, [ticketId('Front Row')]: 1 },
+  }, action('step_2', 'mark_sale_paid', { sale_id: '{{step_1.output.id}}' },
+    action('step_3', 'find_sales', { email: '{{trigger.output.body.email}}', status: 'paid', limit: 5 })))));
   await call(AP_URL, {}, 'POST', `/api/v1/webhooks/${flowId}`, { name: 'Nathan Smith', email: 'nathan@example.com' });
   const steps = await finished(flowId);
   const [found] = steps.step_3.output;
@@ -175,7 +175,7 @@ const sale = await step('a flow sells tickets and reads the sale back', async ()
 await step('a trigger adds its webhook, runs on a signed delivery only, and cleans up', async () => {
   const flowId = await publish('Tell the door', node('PIECE_TRIGGER', 'trigger', {
     pieceName: PIECE, pieceVersion: installed.version, triggerName: 'sale_paid', input: { auth: connection },
-  }, action('step_1', 'get_sale', { sale_id: '{{trigger.data.id}}' })));
+  }, action('step_1', 'get_sale', { sale_id: '{{trigger.output.data.id}}' })));
   const [webhook] = await api('GET', '/webhooks');
   assert.deepEqual(webhook.event_types, ['sale.paid']);
 
