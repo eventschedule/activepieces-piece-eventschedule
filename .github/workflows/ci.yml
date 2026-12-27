@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ACTIVEPIECES: '0.95.0'
+
+jobs:
+  # A piece is built inside the Activepieces repository: its libraries on npm are far behind.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with: { repository: activepieces/activepieces, ref: '${{ env.ACTIVEPIECES }}' }
+      - uses: actions/checkout@v5
+        with: { path: packages/pieces/community/eventschedule }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: package.json }
+      - run: rm -rf packages/pieces/community/eventschedule/.git && bun install
+      - name: Build, lint and test
+        run: |
+          npm run build-piece eventschedule
+          cd packages/pieces/community/eventschedule
+          npx eslint 'src/**/*.ts'
+          npx vitest run
+          ls -la dist && cat dist/package.json
+      - uses: actions/upload-artifact@v4
+        with: { name: piece, path: 'packages/pieces/community/eventschedule/dist/*.tgz', if-no-files-found: error }
+
+  # A real Activepieces with the package installed, against a real Event Schedule.
+  end-to-end:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: eventschedule
+      DB_USERNAME: root
+      DB_PASSWORD: password
+      APP_URL: http://127.0.0.1:8000
+      MAIL_MAILER: log
+    services:
+      mysql:
+        image: mysql:8.0
+        env: { MYSQL_ROOT_PASSWORD: password, MYSQL_DATABASE: eventschedule }
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { repository: eventschedule/eventschedule, path: app }
+      - uses: actions/download-artifact@v4
+        with: { name: piece, path: packed }
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'mbstring, intl, pdo, mysql', tools: composer }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+
+      - name: Start Activepieces
+        run: |
+          mv packed/*.tgz packed/piece.tgz && tar -xzf packed/piece.tgz -C packed
+          docker run -d --name activepieces -p 8080:80 --add-host host.docker.internal:host-gateway \
+            -e AP_DB_TYPE=PGLITE -e AP_REDIS_TYPE=MEMORY -e AP_FRONTEND_URL=https://example.com -e AP_TELEMETRY_ENABLED=false \
+            -e AP_ENCRYPTION_KEY=$(openssl rand -hex 16) -e AP_JWT_SECRET=$(openssl rand -hex 32) \
+            ghcr.io/activepieces/activepieces:${{ env.ACTIVEPIECES }}
+
+      - name: Start Event Schedule
+        working-directory: app
+        run: |
+          cp .env.example .env
+          sed -i -E '/^(DB_CONNECTION|DB_HOST|DB_DATABASE|DB_USERNAME|DB_PASSWORD|APP_URL|MAIL_MAILER)=/d' .env
+          composer install --prefer-dist --no-interaction --no-progress
+          php artisan key:generate
+          php artisan migrate --force > /dev/null
+          php artisan serve --host 0.0.0.0 --port 8000 > ../app.log 2>&1 &
+
+      - name: Run the flows
+        run: |
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8080/api/v1/flags > /dev/null && break; sleep 1; done
+          export API_KEY=$(cd app && php ../e2e/app.php key)
+          node e2e/run.mjs
+        env:
+          APP_DIR: ${{ github.workspace }}/app
+          PIECE_DIR: ${{ github.workspace }}/packed/package
+          PIECE_TGZ: ${{ github.workspace }}/packed/piece.tgz
+          APP_URL_FROM_AP: http://host.docker.internal:8000
+          AP_URL: http://127.0.0.1:8080
+
+      - name: What went wrong
+        if: failure()
+        run: docker logs activepieces 2>&1 | grep -iE '"level":(50|40)|error|eventschedule' | tail -40 | cut -c1-1500; tail -30 app.log; tail -c 4000 app/storage/logs/laravel.log

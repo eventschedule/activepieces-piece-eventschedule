@@ -1,0 +1,29 @@
+{
+  "name": "@eventschedule/piece-eventschedule",
+  "version": "0.1.0",
+  "description": "Event Schedule for Activepieces: create events, sell tickets and act on every sale",
+  "license": "MIT",
+  "author": "Event Schedule <contact@eventschedule.com>",
+  "homepage": "https://eventschedule.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eventschedule/activepieces-piece-eventschedule.git"
+  },
+  "keywords": ["activepieces", "activepieces-piece", "events", "calendar", "tickets"],
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json && cp package.json dist/",
+    "bundle": "node ../../../../dist/packages/cli/src/index.js pieces bundle",
+    "lint": "eslint 'src/**/*.ts'",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@activepieces/pieces-common": "workspace:*",
+    "@activepieces/pieces-framework": "workspace:*"
+  },
+  "devDependencies": {
+    "tslib": "2.6.2",
+    "vitest": "5.0.5"
+  }
+}
