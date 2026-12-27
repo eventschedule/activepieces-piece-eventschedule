@@ -1,0 +1,41 @@
+# Publishes the package to npm when a version tag (0.1.0) is pushed: the very file the tests ran.
+#
+# npm trusts this repository and this file name (package settings > Trusted publishing), so no
+# token is stored. The NPM_TOKEN secret is for the very first version only, because npm sets up
+# that trust on a package that exists; delete the secret afterwards.
+#
+# To release: change "version" in package.json, push, then push a tag of the same number.
+name: Publish
+
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish to npm
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with: { name: piece, path: packed }
+      - name: The tag is the version
+        run: test "$GITHUB_REF_NAME" = "$(tar -xOzf packed/*.tgz package/package.json | jq -r .version)"
+      - name: Publish
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"; fi
+          npm publish ./packed/*.tgz --access public --provenance
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
